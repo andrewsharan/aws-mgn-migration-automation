@@ -1,0 +1,4 @@
+logs/
+vm_inventory.json
+*.csv
+.env
