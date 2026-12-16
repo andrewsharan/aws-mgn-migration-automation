@@ -2,8 +2,6 @@
 
 Reusable automation framework for bulk onboarding of Linux and Windows source virtual machines into **AWS Application Migration Service (AWS MGN)** from **Microsoft Azure** and **Google Cloud Platform (GCP)**.
 
-> **Scope:** Automates **Phase 1 (Agent Installation & Replication Initiation)** across source VMs. Subsequent MGN lifecycle phases—replication settings tuning, launch template configuration, test launches, and production cutover—are managed separately in AWS MGN.
-
 ---
 
 ## Repository Branch Architecture
