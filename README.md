@@ -1,4 +1,3 @@
-```markdown
 # GCP-to-AWS MGN Agent Installation Automation
 
 Automated bulk installation of the **AWS Application Migration Service (AWS MGN) Replication Agent** across **Google Cloud Compute Engine** Linux and Windows virtual machines over **Identity-Aware Proxy (IAP-SSH)** (`--tunnel-through-iap`, requiring zero public IP addresses).
