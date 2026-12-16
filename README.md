@@ -1,4 +1,3 @@
-```markdown
 # Azure-to-AWS MGN Agent Installation Automation
 
 Automated bulk installation of the **AWS Application Migration Service (AWS MGN) Replication Agent** across **Microsoft Azure** Linux and Windows virtual machines using **Azure Run Command** (`az vm run-command invoke`).
@@ -17,4 +16,3 @@ aws-mgn-migration-automation/     # Branch: azure
 ├── install_mgn_windows.ps1       # Downloads and runs the AWS MGN Windows agent installer (TLS 1.2)
 ├── .gitignore                    # Excludes vm_inventory.json, logs/, *.csv, and .env
 └── README.md
-```
