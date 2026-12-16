@@ -1,61 +1,60 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-RESOURCE_GROUP=""
-TAG_KEY=""
-TAG_VALUE=""
+PROJECT_ID=""
+ZONE_FILTER=""
+LABEL_FILTER=""
 OUTPUT_FILE="vm_inventory.json"
 
 usage() {
   cat <<EOF
-Usage: $0 [-g resource_group] [--tag-key KEY --tag-value VALUE] [-o output.json]
+Usage: $0 [-p project_id] [-z zone] [-l key=value] [-o output.json]
 
 Options:
-  -g, --resource-group   Filter VMs to a specific Azure Resource Group
-      --tag-key          Optional Azure tag key (requires --tag-value)
-      --tag-value        Optional Azure tag value (requires --tag-key)
-  -o, --output           Output JSON file (default: vm_inventory.json)
-  -h, --help             Show this help message
+  -p, --project   GCP project ID (defaults to active gcloud project)
+  -z, --zone      Optional GCP zone filter (e.g., asia-south1-a)
+  -l, --label     Optional label filter (e.g., migration-wave=wave-1)
+  -o, --output    Output JSON file (default: vm_inventory.json)
+  -h, --help      Show this help message
 EOF
   exit 1
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -g|--resource-group) RESOURCE_GROUP="$2"; shift 2 ;;
-    --tag-key)           TAG_KEY="$2"; shift 2 ;;
-    --tag-value)         TAG_VALUE="$2"; shift 2 ;;
-    -o|--output)         OUTPUT_FILE="$2"; shift 2 ;;
-    -h|--help)           usage ;;
+    -p|--project) PROJECT_ID="$2"; shift 2 ;;
+    -z|--zone)    ZONE_FILTER="$2"; shift 2 ;;
+    -l|--label)   LABEL_FILTER="$2"; shift 2 ;;
+    -o|--output)  OUTPUT_FILE="$2"; shift 2 ;;
+    -h|--help)    usage ;;
     *) echo "[ERROR] Unknown option: $1" >&2; usage ;;
   esac
 done
 
-if [[ -n "$TAG_KEY" && -z "$TAG_VALUE" ]] || [[ -z "$TAG_KEY" && -n "$TAG_VALUE" ]]; then
-  echo "[ERROR] --tag-key and --tag-value must be used together." >&2
-  exit 1
-fi
-
-command -v az >/dev/null 2>&1 || { echo "[ERROR] Azure CLI (az) is required." >&2; exit 1; }
+command -v gcloud >/dev/null 2>&1 || { echo "[ERROR] Google Cloud CLI (gcloud) is required." >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "[ERROR] jq is required." >&2; exit 1; }
 
-AZ_ARGS=(vm list --show-details -o json)
-[[ -n "$RESOURCE_GROUP" ]] && AZ_ARGS+=(--resource-group "$RESOURCE_GROUP")
-
-echo "[INFO] Fetching Azure VMs..."
-RAW_VMS="$(az "${AZ_ARGS[@]}")"
-
-if [[ -n "$TAG_KEY" && -n "$TAG_VALUE" ]]; then
-  RAW_VMS="$(jq --arg k "$TAG_KEY" --arg v "$TAG_VALUE" \
-    '[.[] | select((.tags // {})[$k] == $v)]' <<< "$RAW_VMS")"
+if [[ -z "$PROJECT_ID" ]]; then
+  PROJECT_ID="$(gcloud config get-value project 2>/dev/null || true)"
 fi
+[[ -n "$PROJECT_ID" ]] || { echo "[ERROR] Specify -p <project_id> or set a default gcloud project." >&2; exit 1; }
 
-jq '{
+GCLOUD_ARGS=(compute instances list --project="$PROJECT_ID" --format=json)
+[[ -n "$ZONE_FILTER" ]] && GCLOUD_ARGS+=(--zones="$ZONE_FILTER")
+[[ -n "$LABEL_FILTER" ]] && GCLOUD_ARGS+=(--filter="labels.${LABEL_FILTER}")
+
+echo "[INFO] Fetching GCP VMs in project ${PROJECT_ID}..."
+RAW_VMS="$(gcloud "${GCLOUD_ARGS[@]}")"
+
+jq --arg proj "$PROJECT_ID" '{
   vms: [
-    .[] | select(.powerState == "VM running") | {
+    .[] | select(.status == "RUNNING") |
+    ((.disks // []) | map(.licenses // []) | flatten | join(" ") | ascii_downcase) as $lic |
+    {
       vm_name: .name,
-      resource_group: .resourceGroup,
-      os_type: ((.storageProfile.osDisk.osType // "linux") | ascii_downcase)
+      project_id: $proj,
+      zone: (.zone | split("/") | last),
+      os_type: (if ($lic | contains("windows")) then "windows" else "linux" end)
     }
   ]
 }' <<< "$RAW_VMS" > "$OUTPUT_FILE"
@@ -63,7 +62,7 @@ jq '{
 TOTAL="$(jq '.vms | length' "$OUTPUT_FILE")"
 LINUX="$(jq '[.vms[] | select(.os_type == "linux")] | length' "$OUTPUT_FILE")"
 WINDOWS="$(jq '[.vms[] | select(.os_type == "windows")] | length' "$OUTPUT_FILE")"
-SKIPPED="$(jq '[.[] | select(.powerState != "VM running")] | length' <<< "$RAW_VMS")"
+SKIPPED="$(jq '[.[] | select(.status != "RUNNING")] | length' <<< "$RAW_VMS")"
 
 echo "[OK]   Wrote ${TOTAL} running VMs to ${OUTPUT_FILE} (Linux: ${LINUX}, Windows: ${WINDOWS})"
 echo "[INFO] Skipped ${SKIPPED} non-running VM(s)"
