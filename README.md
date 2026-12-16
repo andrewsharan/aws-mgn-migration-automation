@@ -17,3 +17,4 @@ aws-mgn-migration-automation/     # Branch: azure
 ├── install_mgn_windows.ps1       # Downloads and runs the AWS MGN Windows agent installer (TLS 1.2)
 ├── .gitignore                    # Excludes vm_inventory.json, logs/, *.csv, and .env
 └── README.md
+```
